@@ -1,6 +1,4 @@
-// Past searches are kept only in the visitor's browser (localStorage). Stored
-// data is treated as untrusted on every read, pruned after the retention
-// window, and capped so a full quota evicts the oldest searches first.
+// Shared history types and validation. The local helpers read legacy browser history.
 import {
   MAX_SOURCES,
   isFundingSourceList,
@@ -21,6 +19,8 @@ export type SavedSearch = {
   messages: SavedMessage[];
 };
 
+export type SearchSummary = Omit<SavedSearch, "messages">;
+
 export type HistoryStorage = Pick<
   Storage,
   "getItem" | "setItem" | "removeItem"
@@ -28,6 +28,7 @@ export type HistoryStorage = Pick<
 
 export const HISTORY_STORAGE_KEY = "funding-explorer:history:v1";
 export const HISTORY_RETENTION_DAYS = 30;
+const LEGACY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const HISTORY_RETENTION_MS =
   HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 export const MAX_SAVED_SEARCHES = 50;
@@ -40,7 +41,7 @@ const MAX_TITLE_LENGTH = 80;
 // Allows for modest clock adjustments without letting a far-future timestamp
 // keep a search forever.
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
-const ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+export const HISTORY_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 
 export function titleFor(question: string): string {
   const text = question.replace(/\s+/g, " ").trim();
@@ -79,7 +80,7 @@ export function parseSavedSearches(raw: string | null): SavedSearch[] {
   const seen = new Set<string>();
   const result: SavedSearch[] = [];
   for (const item of searches) {
-    const search = toSavedSearch(item);
+    const search = toSavedSearch(item, MAX_SAVED_MESSAGES);
     if (!search || seen.has(search.id)) continue;
     seen.add(search.id);
     result.push(search);
@@ -95,7 +96,7 @@ export function pruneExpired(
 ): SavedSearch[] {
   return searches.filter(
     ({ updatedAt }) =>
-      now - updatedAt < HISTORY_RETENTION_MS &&
+      now - updatedAt < LEGACY_RETENTION_MS &&
       updatedAt - now <= MAX_CLOCK_SKEW_MS,
   );
 }
@@ -124,6 +125,23 @@ export function pruneStoredSearches(
   return true;
 }
 
+export function prepareSavedSearch(
+  id: string,
+  messages: SavedMessage[],
+  createdAt: number,
+  updatedAt: number,
+) {
+  return toSavedSearch({
+    id,
+    createdAt,
+    updatedAt,
+    messages:
+      messages.length > MAX_SAVED_MESSAGES
+        ? [messages[0], ...messages.slice(-(MAX_SAVED_MESSAGES - 1))]
+        : messages,
+  });
+}
+
 export function saveSearch(
   storage: HistoryStorage,
   id: string,
@@ -132,15 +150,12 @@ export function saveSearch(
 ): SavedSearch[] {
   const existing = loadSearches(storage, now);
   const previous = existing.find((search) => search.id === id);
-  const search = toSavedSearch({
+  const search = prepareSavedSearch(
     id,
-    createdAt: Math.min(previous?.createdAt ?? now, now),
-    updatedAt: now,
-    messages:
-      messages.length > MAX_SAVED_MESSAGES
-        ? [messages[0], ...messages.slice(-(MAX_SAVED_MESSAGES - 1))]
-        : messages,
-  });
+    messages,
+    Math.min(previous?.createdAt ?? now, now),
+    now,
+  );
   if (!search) throw new Error("This search cannot be saved.");
 
   let searches = [search, ...existing.filter((item) => item.id !== id)].slice(
@@ -230,13 +245,16 @@ function serialize(searches: SavedSearch[]): string {
   });
 }
 
-function toSavedSearch(value: unknown): SavedSearch | null {
+export function toSavedSearch(
+  value: unknown,
+  messageLimit = 4000,
+): SavedSearch | null {
   if (typeof value !== "object" || value === null) return null;
   const { id, createdAt, updatedAt, messages } = value as Record<
     string,
     unknown
   >;
-  if (typeof id !== "string" || !ID_PATTERN.test(id)) return null;
+  if (typeof id !== "string" || !HISTORY_ID_PATTERN.test(id)) return null;
   if (
     !isTimestamp(createdAt) ||
     !isTimestamp(updatedAt) ||
@@ -247,7 +265,7 @@ function toSavedSearch(value: unknown): SavedSearch | null {
   if (
     !Array.isArray(messages) ||
     messages.length === 0 ||
-    messages.length > MAX_SAVED_MESSAGES
+    messages.length > messageLimit
   ) {
     return null;
   }

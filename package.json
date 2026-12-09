@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=22.18.0"
   },
+  "prettier": {
+    "endOfLine": "lf"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -3,15 +3,17 @@ import {
   MAX_HISTORY_TURNS,
   MAX_QUESTION_LENGTH,
   buildMaizeyQuery,
+  isClearlyOutOfScope,
   normalizeSources,
   parseHistory,
-} from "../src/lib/funding-chat";
+} from "../src/funding-chat";
 import type {
   FundingRateLimiter,
   RateLimitResult,
 } from "./funding-rate-limiter";
 
 export { FundingRateLimiter } from "./funding-rate-limiter";
+export { AccountHistory } from "./account-history";
 
 export interface Env {
   /** Secret. Maizey project token; also signs conversation tokens. */
@@ -28,18 +30,6 @@ const PROJECT = "98ae38ad-ee38-4ddb-a92e-24c5f3cff364";
 const MAX_BODY_BYTES = 256 * 1024;
 const GENERIC_ERROR =
   "The funding guide could not respond right now. Please try again.";
-// Token problems the visitor can fix by signing in again. Anything else (for
-// example the JWKS endpoint being unreachable) is a retryable 503.
-const REJECTED_TOKEN_CODES = new Set([
-  "ERR_JWT_EXPIRED",
-  "ERR_JWT_CLAIM_VALIDATION_FAILED",
-  "ERR_JWT_INVALID",
-  "ERR_JWS_INVALID",
-  "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
-  "ERR_JOSE_ALG_NOT_ALLOWED",
-  "ERR_JWKS_NO_MATCHING_KEY",
-]);
-
 class UpstreamError extends Error {
   readonly status: number;
 
@@ -50,15 +40,23 @@ class UpstreamError extends Error {
 }
 
 class AuthFailure extends Error {
-  readonly status: 401 | 503;
-
-  constructor(status: 401 | 503) {
+  constructor(readonly status: 401 | 503) {
     super("Authentication failed");
-    this.status = status;
   }
 }
 
+const REJECTED_TOKEN_CODES = new Set([
+  "ERR_JWT_EXPIRED",
+  "ERR_JWT_CLAIM_VALIDATION_FAILED",
+  "ERR_JWT_INVALID",
+  "ERR_JWS_INVALID",
+  "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
+  "ERR_JOSE_ALG_NOT_ALLOWED",
+  "ERR_JWKS_NO_MATCHING_KEY",
+]);
+
 const encoder = new TextEncoder();
+const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -194,6 +192,17 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
         : "Invalid request.",
       400,
       false,
+    );
+  }
+
+  if (isClearlyOutOfScope(question)) {
+    return Response.json(
+      {
+        answer:
+          "I can help with I-Corps, research commercialization funding, and related next steps.",
+        sources: [],
+      },
+      noStore(),
     );
   }
 
@@ -381,9 +390,7 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   return headers;
 }
 
-// Browsers must be on an allowed origin; requests without an Origin header
-// (scripts, curl) still need a valid Bearer token. Requiring application/json
-// forces a CORS preflight for cross-site pages.
+// Requiring application/json forces a CORS preflight for cross-site pages.
 function isAllowedJsonRequest(request: Request, env: Env): boolean {
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.split(";")[0].trim().toLowerCase() !== "application/json")
@@ -391,8 +398,6 @@ function isAllowedJsonRequest(request: Request, env: Env): boolean {
   const origin = request.headers.get("origin");
   return origin === null || allowedOrigins(env).includes(origin);
 }
-
-const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
 function getJwks(authUrl: URL) {
   const jwksUrl = `${authUrl.href.replace(/\/+$/, "")}/.well-known/jwks.json`;
@@ -404,8 +409,6 @@ function getJwks(authUrl: URL) {
   return jwks;
 }
 
-// Neon Auth signs session JWTs with EdDSA and sets both iss and aud to the
-// origin of the auth URL (not the full URL).
 async function authenticate(request: Request, env: Env): Promise<string> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(
     request.headers.get("authorization") ?? "",
@@ -439,7 +442,10 @@ async function authenticate(request: Request, env: Env): Promise<string> {
   }
 }
 
-async function readRequestBody(request: Request): Promise<string> {
+async function readRequestBody(
+  request: Request,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<string> {
   if (!request.body) return "";
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", {
@@ -453,7 +459,7 @@ async function readRequestBody(request: Request): Promise<string> {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_BODY_BYTES) {
+      if (bytes > maxBytes) {
         await reader.cancel();
         throw new RangeError("Request body too large");
       }
@@ -486,8 +492,7 @@ async function hmacHex(secret: string, message: string): Promise<string> {
   ).join("");
 }
 
-// Conversation tokens are `<id>.<hmac of "<user>:<id>">`, so a token only
-// resumes the conversation of the signed-in user it was issued to.
+// Conversation tokens are scoped to the signed-in user so they cannot be shared.
 async function verifyConversationToken(
   value: unknown,
   userId: string,

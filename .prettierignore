@@ -1,11 +1,4 @@
-node_modules/
-dist/
-.wrangler/
-outputs/
-work/
-.env*
-.dev.vars*
-.neon
-*.tsbuildinfo
+# Prettier also reads .gitignore. Keep the npm-generated lockfile as written.
 package-lock.json
-coverage/
+# Local VS Code preferences are excluded through Git's checkout-local rules.
+/.vscode/settings.json

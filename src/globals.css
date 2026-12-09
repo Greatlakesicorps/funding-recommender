@@ -879,6 +879,30 @@ footer span {
 .guide-toggle:hover {
   background: #16486e;
 }
+.optional-auth {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  font-size: 11px;
+}
+.optional-auth-button {
+  border: 1px solid #7290a6;
+  background: transparent;
+  color: #fff;
+  border-radius: 16px;
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+.optional-auth-button:hover {
+  background: #16486e;
+}
+.optional-auth-button:disabled {
+  opacity: 0.7;
+}
+.optional-auth [role="alert"] {
+  color: #fff0b0;
+}
 .guide {
   background: #fff;
   border: 1px solid #dce5ea;

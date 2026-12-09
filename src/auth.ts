@@ -1,9 +1,6 @@
 import { createInternalNeonAuth } from "@neondatabase/auth";
 
 const authUrl = import.meta.env.VITE_NEON_AUTH_URL;
-
-export const apiUrl = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
-
 const neonAuth = authUrl ? createInternalNeonAuth(authUrl) : null;
 
 export const authConfigured = neonAuth !== null;
@@ -21,7 +18,6 @@ export async function getSessionStatus(): Promise<SessionStatus> {
   }
 }
 
-/** Returns a fresh Neon Auth JWT for the Worker, or null when signed out. */
 export async function getToken(): Promise<string | null> {
   if (!neonAuth) return null;
   try {
@@ -35,9 +31,8 @@ function returnUrl(params = "") {
   return `${window.location.origin}${window.location.pathname}${params}`;
 }
 
-/** Resolves with an error message, or null when the redirect to Google started. */
 export async function signInWithGoogle(): Promise<string | null> {
-  if (!neonAuth) return "Sign-in is not configured for this site.";
+  if (!neonAuth) return "Google sign-in is not configured for this site.";
   try {
     const result = await neonAuth.adapter.signIn.social({
       provider: "google",

@@ -13,6 +13,6 @@
   "include": [
     "./**/*.ts",
     "../tests/fixtures/**/*.ts",
-    "../src/lib/funding-chat.ts"
+    "../src/funding-chat.ts"
   ]
 }

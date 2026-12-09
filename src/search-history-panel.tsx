@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Trash2, X } from "lucide-react";
-import type { HistoryStatus } from "@/hooks/use-search-history";
-import { HISTORY_RETENTION_DAYS, type SavedSearch } from "@/lib/search-history";
+import type { HistoryStatus } from "./use-search-history";
+import { HISTORY_RETENTION_DAYS, type SearchSummary } from "./search-history";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -15,12 +15,12 @@ export type HistoryNotice = { text: string; error?: boolean };
 type Props = {
   id: string;
   open: boolean;
-  searches: SavedSearch[];
+  searches: SearchSummary[];
   status: HistoryStatus;
   notice: HistoryNotice | null;
   activeId: string | null;
   disabled: boolean;
-  onOpen: (search: SavedSearch) => void;
+  onOpen: (search: SearchSummary) => void;
   onDelete: (id: string) => void;
   onClear: () => void;
   onClose: () => void;
@@ -49,11 +49,9 @@ export function SearchHistoryPanel({
   const [filter, setFilter] = useState("");
   const panelRef = useRef<HTMLElement>(null);
   const filteredSearches = searches.filter((search) =>
-    search.messages.some((message) =>
-      message.text
-        .toLocaleLowerCase()
-        .includes(filter.trim().toLocaleLowerCase()),
-    ),
+    search.title
+      .toLocaleLowerCase()
+      .includes(filter.trim().toLocaleLowerCase()),
   );
 
   // Listen on the document so Escape works even when focus has fallen to
@@ -136,15 +134,15 @@ export function SearchHistoryPanel({
           </button>
         </div>
         <p className="history-note">
-          Saved only in this browser. Each search is deleted automatically{" "}
-          {HISTORY_RETENTION_DAYS} days after you last use it.
+          Saved in this browser after sign-in. Chats expire after{" "}
+          {HISTORY_RETENTION_DAYS} days of inactivity.
         </p>
         {searches.length > 0 && (
           <label className="history-filter">
             <span className="sr">Filter past searches</span>
             <input
               type="search"
-              placeholder="Find a past search…"
+              placeholder="Search by title…"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
             />
@@ -158,10 +156,14 @@ export function SearchHistoryPanel({
 
         {status === "unavailable" ? (
           <p className="history-empty">
-            This browser is blocking site storage, so searches can&apos;t be
-            saved. Your current search still works until you leave the page.
+            Browser storage is temporarily unavailable. You can keep working and
+            retry saving the open search.
           </p>
-        ) : status === "ready" && searches.length === 0 ? (
+        ) : status === "loading" ? (
+          <p className="history-empty" role="status">
+            Loading saved searches…
+          </p>
+        ) : searches.length === 0 ? (
           <p className="history-empty">
             Your searches will appear here after the first answer.
           </p>

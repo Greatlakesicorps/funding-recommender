@@ -9,11 +9,10 @@ import {
   touchSearch,
   type HistoryStorage,
   type SavedMessage,
-} from "@/lib/search-history";
+} from "./search-history";
 
 export type HistoryStatus = "loading" | "ready" | "unavailable";
 
-// undefined: not yet read (server render); false: storage is blocked.
 type Snapshot = string | null | false | undefined;
 
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
@@ -95,8 +94,6 @@ export function useSearchHistory() {
   const status: HistoryStatus =
     raw === undefined ? "loading" : raw === false ? "unavailable" : "ready";
 
-  // Expired searches are deleted from storage on load, when the tab regains
-  // focus, and hourly while it stays open.
   useEffect(() => {
     const prune = () => {
       const storage = getStorage();

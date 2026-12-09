@@ -1,12 +1,7 @@
 import { useState } from "react";
-import { signInWithGoogle } from "@/lib/auth";
+import { signInWithGoogle } from "./auth";
 
-type SignInProps = {
-  /** Shown above the button, e.g. when the session service is unreachable. */
-  notice?: string;
-};
-
-export function SignIn({ notice }: SignInProps) {
+export function SignInPage({ unavailable }: { unavailable: boolean }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const callbackError = new URLSearchParams(window.location.search).has(
@@ -28,15 +23,16 @@ export function SignIn({ notice }: SignInProps) {
       <section className="sign-in-card">
         <span className="guide-eyebrow">GREAT LAKES I-CORPS HUB</span>
         <h1>Welcome to Funding Explorer</h1>
-        <p>Sign in to explore funding and support for your team.</p>
-        <button type="button" onClick={signIn} disabled={pending}>
+        <p>Sign in with Google to explore funding and support for your team.</p>
+        <button type="button" onClick={() => void signIn()} disabled={pending}>
           {pending ? "Opening Google sign-in…" : "Continue with Google"}
         </button>
-        {(error || notice || callbackError) && (
+        {(error || callbackError || unavailable) && (
           <p role="alert">
             {error ||
-              notice ||
-              "Sign-in was cancelled or could not be completed. Please try again."}
+              (unavailable
+                ? "We couldn’t verify your sign-in. Check your connection and try again."
+                : "Sign-in was cancelled or could not be completed. Please try again.")}
           </p>
         )}
         <p className="sign-in-note">

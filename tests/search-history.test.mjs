@@ -18,7 +18,6 @@ registerHooks({
 });
 
 const {
-  HISTORY_RETENTION_MS,
   HISTORY_STORAGE_KEY,
   MAX_SAVED_SEARCHES,
   clearSearches,
@@ -31,7 +30,7 @@ const {
   titleFor,
   touchSearch,
   transcriptMarkdown,
-} = await import("../src/lib/search-history.ts");
+} = await import("../src/search-history.ts");
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 11, 17, 0, 0);
@@ -154,7 +153,7 @@ test("searches expire 30 days after last use and are deleted from storage", () =
   assert.equal(storage.writes, writes);
 
   assert.equal(
-    pruneStoredSearches(storage, NOW - 29 * DAY + HISTORY_RETENTION_MS),
+    pruneStoredSearches(storage, NOW - 29 * DAY + 30 * 24 * 60 * 60 * 1000),
     true,
   );
   assert.equal(storage.getItem(HISTORY_STORAGE_KEY), null);
